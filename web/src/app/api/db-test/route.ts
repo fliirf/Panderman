@@ -1,27 +1,22 @@
 
+import { headers } from "next/headers";
 import { NextResponse } from "next/server";
+import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 
 export async function GET() {
+  const session = await auth.api.getSession({ headers: await headers() });
+  if (session?.user.role !== "admin") {
+    return NextResponse.json({ success: false, message: "Tidak diizinkan." }, { status: 403 });
+  }
+
   try {
     const totalItems = await prisma.item.count();
-
-    const items = await prisma.item.findMany({
-      select: {
-        id: true,
-        name: true,
-        slug: true,
-        price: true,
-        stock: true,
-        category: true,
-      },
-    });
 
     return NextResponse.json({
       success: true,
       message: "Koneksi database berhasil!",
       totalItems,
-      data: items,
     });
   } catch (error) {
     console.error("Database error:", error);

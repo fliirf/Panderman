@@ -1,6 +1,6 @@
 import { UsersThreeIcon as Users } from "@phosphor-icons/react/ssr";
 import { Suspense } from "react";
-import { PackageDialog } from "@/components/admin-forms";
+import { DeleteCatalogButton, PackageDialog } from "@/components/admin-forms";
 import { ItemImage, PageHeader } from "@/components/shared";
 import { getAllItems, getPackages } from "@/lib/data";
 import { rupiah } from "@/lib/format";
@@ -37,7 +37,7 @@ async function Content() {
                     <p className="font-semibold tabular">{rupiah(p.price)}</p>
                     <p className="text-xs text-muted-foreground tabular">Satuan {rupiah(normal)}</p>
                   </div>
-                  <PackageDialog items={items} pkg={p} />
+                  <div className="flex items-center gap-1"><PackageDialog items={items} pkg={p} /><DeleteCatalogButton kind="package" id={p.id} name={p.name} /></div>
                 </div>
               </div>
             </div>

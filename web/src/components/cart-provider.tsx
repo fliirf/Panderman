@@ -3,7 +3,7 @@
 import { createContext, useContext, useEffect, useState } from "react";
 import type { CartLine, ISODate } from "@/lib/types";
 
-// ponytail: keranjang di localStorage; FR-12 (simpan di akun) dipindah ke server saat backend siap.
+// Keranjang saat ini disimpan di localStorage, bukan per akun.
 type Cart = { lines: CartLine[]; eventStart?: ISODate; eventEnd?: ISODate };
 type Ctx = Cart & {
   ready: boolean;

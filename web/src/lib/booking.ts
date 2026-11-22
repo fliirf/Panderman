@@ -8,7 +8,12 @@ const ACTIVE: Order["status"][] = [
   "dp_terverifikasi",
   "lunas",
 ];
-export const isActive = (o: Order) => ACTIVE.includes(o.status);
+export const isActive = (o: Pick<Order, "status">) => ACTIVE.includes(o.status);
+
+export type BookingOrder = Pick<
+  Order,
+  "status" | "eventStart" | "installDate" | "teardownDate" | "prasmanan" | "lines"
+>;
 
 /** Rentang barang keluar gudang: pasang/ambil s.d. bongkar/kembali (FR-19). */
 // ponytail: satu rentang per pesanan (gabungan tenda & prasmanan); pisah per baris kalau mitra butuh presisi lebih.
@@ -30,7 +35,7 @@ export function itemQuantities(lines: Order["lines"], packages: Package[]) {
 }
 
 /** Sisa stok terkecil sepanjang rentang tanggal (NFR-11). */
-export function availableQty(item: Item, from: ISODate, to: ISODate, orders: Order[], packages: Package[]) {
+export function availableQty(item: Item, from: ISODate, to: ISODate, orders: BookingOrder[], packages: Package[]) {
   const days = eachDay(from, to);
   let maxBooked = 0;
   for (const day of days) {
@@ -45,5 +50,5 @@ export function availableQty(item: Item, from: ISODate, to: ISODate, orders: Ord
 }
 
 /** Tanggal pasang tenda yang sudah dipakai pesanan aktif (NFR-12). */
-export const lockedInstallDates = (orders: Order[]) =>
+export const lockedInstallDates = (orders: Pick<Order, "status" | "installDate">[]) =>
   orders.filter(isActive).flatMap((o) => (o.installDate ? [o.installDate] : []));

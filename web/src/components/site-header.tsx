@@ -1,14 +1,15 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname } from "next/navigation";
-import { Suspense, useEffect, useState } from "react";
+import { usePathname, useRouter } from "next/navigation";
+import { Suspense, useEffect, useState, useTransition } from "react";
 import { createPortal } from "react-dom";
 import { HandbagSimpleIcon } from "@phosphor-icons/react/ssr";
 import { useCart } from "@/components/cart-provider";
 import { Logo } from "@/components/shared";
 import { ThemeSwitch } from "@/components/theme";
 import { buttonVariants } from "@/components/ui/button";
+import { authClient } from "@/lib/auth-client";
 import { SITE } from "@/lib/site";
 import { cn } from "@/lib/utils";
 
@@ -42,7 +43,17 @@ function ActiveNav() {
   return <NavList path={usePathname()} />;
 }
 
-function MobileMenu() {
+function MobileMenu({
+  isLoggedIn,
+  userLabel,
+  onSignOut,
+  signingOut,
+}: {
+  isLoggedIn: boolean;
+  userLabel: string;
+  onSignOut: () => void;
+  signingOut: boolean;
+}) {
   const [open, setOpen] = useState(false);
   useEffect(() => {
     if (!open) return;
@@ -65,11 +76,25 @@ function MobileMenu() {
       {open && createPortal(
         <div className="fixed inset-0 z-30 flex flex-col justify-between bg-background px-6 pt-28 pb-10 backdrop-blur-2xl md:hidden">
           <nav className="flex flex-col">
-            {[...NAV, { href: "/masuk", label: "Masuk" }].map((n, i) => (
+            {[...NAV, ...(!isLoggedIn ? [{ href: "/masuk", label: "Masuk" }] : [])].map((n, i) => (
               <Link key={n.href} href={n.href} onClick={() => setOpen(false)} style={{ "--i": i } as React.CSSProperties} className="rise border-b border-foreground/10 py-4 font-display text-4xl">
                 {n.label}
               </Link>
             ))}
+            {isLoggedIn && (
+              <button
+                type="button"
+                disabled={signingOut}
+                onClick={() => {
+                  setOpen(false);
+                  onSignOut();
+                }}
+                style={{ "--i": NAV.length } as React.CSSProperties}
+                className="rise border-b border-foreground/10 py-4 text-left font-display text-4xl disabled:opacity-60"
+              >
+                {signingOut ? "Keluar..." : `Keluar (${userLabel})`}
+              </button>
+            )}
           </nav>
           <div className="rise flex items-center justify-between" style={{ "--i": 6 } as React.CSSProperties}><p className="text-sm text-muted-foreground">WhatsApp {SITE.phone}</p><ThemeSwitch /></div>
         </div>,
@@ -81,6 +106,20 @@ function MobileMenu() {
 
 export function SiteHeader() {
   const { count } = useCart();
+  const router = useRouter();
+  const { data: session, isPending } = authClient.useSession();
+  const [signingOut, startSignOut] = useTransition();
+  const userLabel = session?.user.name || session?.user.email || "Akun";
+
+  function signOut() {
+    startSignOut(async () => {
+      const { error } = await authClient.signOut();
+      if (!error) {
+        router.replace("/");
+        router.refresh();
+      }
+    });
+  }
 
   return (
     <header className="sticky top-3 z-40 px-3 sm:top-4 sm:px-6">
@@ -96,8 +135,33 @@ export function SiteHeader() {
               <span className="absolute top-1 right-1 grid size-4 place-items-center rounded-full bg-janur text-[10px] font-semibold text-janur-foreground tabular">{count}</span>
             )}
           </Link>
-          <Link href="/masuk" className={cn(buttonVariants(), "hidden sm:inline-flex")}>Masuk</Link>
-          <MobileMenu />
+          {!isPending && (session ? (
+            <>
+              <Link
+                href="/pesanan"
+                title={session.user.email}
+                className={cn(buttonVariants({ variant: "outline" }), "hidden max-w-44 truncate sm:inline-flex")}
+              >
+                {userLabel}
+              </Link>
+              <button
+                type="button"
+                onClick={signOut}
+                disabled={signingOut}
+                className={cn(buttonVariants(), "hidden sm:inline-flex")}
+              >
+                {signingOut ? "Keluar..." : "Keluar"}
+              </button>
+            </>
+          ) : (
+            <Link href="/masuk" className={cn(buttonVariants(), "hidden sm:inline-flex")}>Masuk</Link>
+          ))}
+          <MobileMenu
+            isLoggedIn={Boolean(session)}
+            userLabel={userLabel}
+            onSignOut={signOut}
+            signingOut={signingOut}
+          />
         </div>
       </div>
     </header>

@@ -68,6 +68,7 @@ export type Payment = {
   amount: number;
   status: "menunggu" | "terverifikasi" | "ditolak";
   createdAt: string;
+  proofUrl?: string;
 };
 
 export type ScheduleProposal = {
@@ -81,7 +82,7 @@ export type Order = {
   id: string;
   code: string;
   userId: string;
-  customer: { name: string; phone: string; email?: string };
+  customer: { name: string; phone: string; email?: string; identityDocumentUrl?: string };
   status: OrderStatus;
   lines: OrderLine[];
   eventStart: ISODate;
@@ -91,6 +92,9 @@ export type Order = {
   prasmanan?: { mode: PrasmananMode; pickupDate?: ISODate; returnDate?: ISODate };
   address?: { text: string; note: string; zoneId: string };
   extraDays: number;
+  deliveryFeeAtOrder?: number | null;
+  extraDayRateAtOrder?: number | null;
+  dpPercentAtOrder?: number | null;
   proposal?: ScheduleProposal;
   scheme: PaymentScheme;
   method: PaymentMethod;

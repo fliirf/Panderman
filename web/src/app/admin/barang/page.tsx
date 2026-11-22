@@ -1,5 +1,5 @@
 import { Suspense } from "react";
-import { ItemDialog } from "@/components/admin-forms";
+import { DeleteCatalogButton, ItemDialog } from "@/components/admin-forms";
 import { ItemImage, PageHeader } from "@/components/shared";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { getAllItems } from "@/lib/data";
@@ -43,7 +43,7 @@ async function Content() {
                 <TableCell className="text-right tabular">{rupiah(i.price)}<span className="text-xs text-muted-foreground">/{UNIT_LABEL[i.unit]}</span></TableCell>
                 <TableCell className="text-right tabular">{i.stock.toLocaleString("id-ID")}</TableCell>
                 <TableCell className="hidden text-right tabular md:table-cell">{rupiah(i.replacementPrice)}</TableCell>
-                <TableCell className="pr-5"><ItemDialog item={i} /></TableCell>
+                <TableCell className="pr-5"><div className="flex items-center gap-1"><ItemDialog item={i} /><DeleteCatalogButton kind="item" id={i.id} name={i.name} /></div></TableCell>
               </TableRow>
             ))}
           </TableBody>

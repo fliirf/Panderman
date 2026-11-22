@@ -63,7 +63,7 @@ async function Content({ params }: PageProps<"/admin/pesanan/[id]">) {
                 ))}
               </ul>
             )}
-            {s.outstanding > 0 && order.status !== "menunggu_jadwal" && (
+            {s.outstanding > 0 && order.status !== "menunggu_jadwal" && order.method === "tunai" && (
               <div className="mt-4 space-y-2 border-t pt-4"><p className="text-sm text-muted-foreground">Terima pembayaran tunai</p><CashPayment orderId={order.id} outstanding={s.outstanding} /></div>
             )}
           </Card>
@@ -76,7 +76,9 @@ async function Content({ params }: PageProps<"/admin/pesanan/[id]">) {
               <p className="font-medium">{order.customer.name}</p>
               <a href={`https://wa.me/62${order.customer.phone.slice(1)}`} target="_blank" rel="noreferrer" className="flex items-center gap-2 text-primary hover:underline"><Phone className="size-4" />{order.customer.phone}</a>
               {order.address && <p className="flex gap-2"><MapPin className="size-4 shrink-0 text-muted-foreground" /><span>{order.address.text}{order.address.note && <span className="block text-muted-foreground">{order.address.note}</span>}<span className="block text-muted-foreground">{s.zone?.name}</span></span></p>}
-              <button className="flex items-center gap-2 text-muted-foreground hover:text-foreground"><IdCard className="size-4" />Lihat foto KTP</button>
+              {order.customer.identityDocumentUrl ? (
+                <a href={order.customer.identityDocumentUrl} target="_blank" rel="noreferrer" className="flex items-center gap-2 text-muted-foreground hover:text-foreground"><IdCard className="size-4" />Lihat foto KTP</a>
+              ) : <p className="flex items-center gap-2 text-muted-foreground"><IdCard className="size-4" />Foto KTP belum tersimpan</p>}
             </div>
           </Card>
           <Card title="Jadwal"><ScheduleList order={order} /></Card>

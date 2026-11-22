@@ -9,17 +9,20 @@ import { SITE } from "@/lib/site";
 
 export const metadata = { title: "Nota" };
 
-// FR-29/30. ponytail: PDF lewat "Simpan sebagai PDF" di dialog cetak browser; @react-pdf + kirim WA/email di tahap backend.
 async function Content({ params }: PageProps<"/nota/[id]">) {
   const { id } = await params;
   const [order, items, packages, settings] = await Promise.all([getOrder(id), getAllItems(), getPackages(), getSettings()]);
   if (!order) notFound();
   const s = orderSummary(order, items, packages, settings);
   const isLunas = s.outstanding === 0;
+  const paymentLabel = isLunas ? "lunas" : order.scheme === "dp" ? "DP" : "tagihan";
 
   return (
     <div className="mx-auto max-w-3xl p-6 print:p-0">
-      <div className="mb-4 flex justify-end print:hidden"><PrintButton /></div>
+      <div className="mb-4 flex justify-end gap-3 print:hidden">
+        <a href={`/api/nota/${order.id}`} className="inline-flex h-10 items-center rounded-full bg-pine px-5 text-sm font-medium text-pine-foreground">Unduh PDF</a>
+        <PrintButton />
+      </div>
       <article className="ticket-edge space-y-8 rounded-[2rem] bg-card p-8 shadow-[0_30px_60px_-36px_color-mix(in_oklch,var(--pine)_45%,transparent)] ring-1 ring-foreground/[0.06] [--cut:38%] sm:p-10 print:rounded-none print:shadow-none print:ring-0 print:[mask:none]">
         <header className="flex items-start justify-between gap-6">
           <div className="space-y-2">
@@ -27,7 +30,7 @@ async function Content({ params }: PageProps<"/nota/[id]">) {
             <p className="text-xs text-muted-foreground">{settings.pickupAddress}<br />WA {SITE.phone}</p>
           </div>
           <div className="text-right">
-            <p className="font-display text-4xl leading-none">Nota <em>{isLunas ? "lunas" : "DP"}</em></p>
+            <p className="font-display text-4xl leading-none">Nota <em>{paymentLabel}</em></p>
             <p className="mt-2 text-sm font-medium tabular">{order.code}</p>
             <p className="text-xs text-muted-foreground">{tanggal(order.createdAt.slice(0, 10))}</p>
           </div>

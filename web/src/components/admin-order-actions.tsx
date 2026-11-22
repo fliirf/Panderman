@@ -11,9 +11,8 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
-import { toLocalDate } from "@/lib/dates";
+import { todayISO, toLocalDate } from "@/lib/dates";
 import { rupiah, STATUS, tanggal } from "@/lib/format";
 import { calculatePenalty } from "@/lib/pricing";
 import type { ISODate, OrderStatus, Payment } from "@/lib/types";
@@ -23,9 +22,17 @@ function useAction() {
   const [pending, start] = useTransition();
   const run = (fn: () => Promise<unknown>, msg: string) =>
     start(async () => {
-      await fn();
-      toast.success(msg);
-      router.refresh();
+      try {
+        const result = await fn();
+        if (result && typeof result === "object" && "ok" in result && result.ok === false) {
+          toast.error("error" in result && typeof result.error === "string" ? result.error : "Perubahan gagal disimpan.");
+          return;
+        }
+        toast.success(msg);
+        router.refresh();
+      } catch {
+        toast.error("Terjadi kendala saat menyimpan perubahan.");
+      }
     });
   return { pending, run };
 }
@@ -35,7 +42,8 @@ export function ScheduleReview({ orderId, installDate, lockedDates, extraDayRate
   const [date, setDate] = useState<ISODate>();
   const [extra, setExtra] = useState(1);
   const [note, setNote] = useState("");
-  const others = lockedDates.filter((d) => d !== installDate);
+  const ownDateIndex = lockedDates.indexOf(installDate);
+  const others = lockedDates.filter((_, index) => index !== ownDateIndex);
   const clash = others.includes(installDate);
 
   return (
@@ -55,7 +63,7 @@ export function ScheduleReview({ orderId, installDate, lockedDates, extraDayRate
             <DialogTitle>Usulkan jadwal lain</DialogTitle>
             <DialogDescription>Penyewa akan diminta menyetujui. Total biaya dihitung ulang jika disetujui.</DialogDescription>
             <div className="space-y-4">
-              <div className="space-y-2"><Label>Tanggal pemasangan baru</Label><DateField value={date} onChange={setDate} defaultMonth={installDate} disabled={others.map(toLocalDate)} modifiers={{ locked: others.map(toLocalDate) }} /></div>
+              <div className="space-y-2"><Label>Tanggal pemasangan baru</Label><DateField value={date} onChange={setDate} defaultMonth={installDate} disabled={[{ before: toLocalDate(todayISO()) }, ...others.map(toLocalDate)]} modifiers={{ locked: others.map(toLocalDate) }} /></div>
               <div className="space-y-2">
                 <Label>Tambahan hari sewa</Label>
                 <div className="flex items-center gap-3"><QtyStepper value={extra} onChange={(n) => setExtra(Math.max(0, n))} /><span className="text-sm text-muted-foreground tabular">+ {rupiah(extra * extraDayRate)}</span></div>
@@ -77,10 +85,14 @@ export function PaymentReview({ payment }: { payment: Payment }) {
   const { pending, run } = useAction();
   return (
     <div className="space-y-4">
-      {/* ponytail: pratinjau bukti; backend menyajikan file lewat route ber-otorisasi (NFR-06) */}
-      <div className="grid aspect-[4/3] place-items-center rounded-xl border border-dashed bg-muted/40 text-sm text-muted-foreground">
-        <span className="flex flex-col items-center gap-2"><FileImage className="size-8" strokeWidth={1.25} />bukti-transfer.jpg</span>
-      </div>
+      {payment.proofUrl ? (
+        payment.proofUrl.endsWith(".pdf") ? <iframe title="Bukti pembayaran" src={payment.proofUrl} className="h-96 w-full rounded-xl border" /> :
+          // Endpoint pratinjau memeriksa sesi admin sebelum menyajikan file.
+          // eslint-disable-next-line @next/next/no-img-element
+          <img src={payment.proofUrl} alt="Bukti pembayaran" className="max-h-96 w-full rounded-xl border object-contain" />
+      ) : (
+        <div className="grid aspect-[4/3] place-items-center rounded-xl border border-dashed bg-muted/40 text-sm text-muted-foreground"><span className="flex flex-col items-center gap-2"><FileImage className="size-8" strokeWidth={1.25} />Bukti belum tersedia</span></div>
+      )}
       <p className="text-sm">Nominal: <b className="tabular">{rupiah(payment.amount)}</b> · {payment.type.toUpperCase()} via {payment.method}</p>
       <div className="flex gap-2">
         <Button disabled={pending} onClick={() => run(() => verifyPayment(payment.id, true), "Pembayaran diverifikasi, nota terbit")}><Check /> Terima</Button>
@@ -135,12 +147,5 @@ export function ReturnForm({ orderId, lines }: { orderId: string; lines: { itemI
 }
 
 export function StatusSelect({ status }: { status: OrderStatus }) {
-  const [value, setValue] = useState<OrderStatus>(status);
-  const items = Object.entries(STATUS).map(([v, s]) => ({ value: v, label: s.label }));
-  return (
-    <Select items={items} value={value} onValueChange={(v) => { setValue(v as OrderStatus); toast.success(`Status diubah ke ${STATUS[v as OrderStatus].label}`); }}>
-      <SelectTrigger className="w-full"><SelectValue /></SelectTrigger>
-      <SelectContent>{items.map((i) => <SelectItem key={i.value} value={i.value}>{i.label}</SelectItem>)}</SelectContent>
-    </Select>
-  );
+  return <div className="rounded-xl bg-secondary p-4"><p className="font-medium">{STATUS[status].label}</p><p className="mt-1 text-xs text-muted-foreground">Status berubah otomatis saat jadwal, pembayaran, atau pengembalian diproses.</p></div>;
 }

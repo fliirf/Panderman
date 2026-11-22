@@ -17,9 +17,15 @@ export function eachDay(from: ISODate, to: ISODate): ISODate[] {
 }
 
 export const todayISO = (): ISODate => {
-  // tanggal lokal user (WIB), bukan UTC
-  const now = new Date();
-  return toISO(new Date(Date.UTC(now.getFullYear(), now.getMonth(), now.getDate())));
+  // Gunakan WIB secara eksplisit agar hasilnya konsisten di lokal dan server UTC.
+  const parts = new Intl.DateTimeFormat("en", {
+    timeZone: "Asia/Jakarta",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).formatToParts(new Date());
+  const values = Object.fromEntries(parts.map(({ type, value }) => [type, value]));
+  return `${values.year}-${values.month}-${values.day}`;
 };
 
 /** ISODate -> Date lokal (untuk react-day-picker yang bekerja di zona lokal) */

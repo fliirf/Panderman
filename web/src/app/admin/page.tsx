@@ -7,8 +7,20 @@ import { isActive } from "@/lib/booking";
 import { getOrders } from "@/lib/data";
 import { rupiah, tanggal } from "@/lib/format";
 import { scheduleEvents } from "@/lib/schedule";
+import { Suspense } from "react";
 
-export default async function AdminHome() {
+export default function AdminHome() {
+  return (
+    <>
+      <PageHeader title={<>Halo, <em>Mitra.</em></>} description="Yang perlu ditangani hari ini dan jadwal tim lapangan." />
+      <Suspense fallback={<div className="min-h-96 animate-pulse rounded-2xl bg-muted/30" />}>
+        <AdminDashboardData />
+      </Suspense>
+    </>
+  );
+}
+
+async function AdminDashboardData() {
   const orders = await getOrders();
   const review = orders.filter((o) => o.status === "menunggu_jadwal");
   const verify = orders.filter((o) => o.status === "menunggu_verifikasi");
@@ -24,8 +36,6 @@ export default async function AdminHome() {
 
   return (
     <>
-      <PageHeader title={<>Halo, <em>Mitra.</em></>} description="Yang perlu ditangani hari ini dan jadwal tim lapangan." />
-
       {/* Angka utama: satu baris tenang, bukan empat kartu */}
       <div className="grid grid-cols-2 border-y border-foreground/10 lg:grid-cols-4 lg:divide-x lg:divide-foreground/10">
         {stats.map((s, i) => (

@@ -1,31 +1,31 @@
-# Panderman: Sewa Tenda & Alat Pesta
+# Web Panderman
 
-Next.js 16 (App Router, Cache Components) + Tailwind 4 + shadcn/ui (Base UI).
+Aplikasi Next.js App Router untuk layanan sewa tenda dan perlengkapan acara. Backend menggunakan PostgreSQL melalui Prisma; autentikasi menggunakan Better Auth.
+
+## Perintah
+
+Jalankan dari direktori `web`:
 
 ```bash
 npm install
-npm run dev     # http://localhost:3000  (admin: /admin)
-npm test        # tes logika biaya & stok
+npx prisma migrate dev
+npx prisma generate
+npx tsx prisma/seed.ts   # data awal; hati-hati pada DB yang sudah berisi data
+npm run dev
 ```
 
-Demo OTP: `123456`.
+Buka http://localhost:3000. Untuk tes logika lokal: `npm test`.
 
-## Struktur
+## Konfigurasi
 
-| Folder | Isi |
-|---|---|
-| `src/app/(toko)` | Halaman pelanggan: beranda, katalog, detail, keranjang, checkout, pesanan |
-| `src/app/(auth)` | Masuk, daftar, verifikasi OTP, lupa password |
-| `src/app/admin` | Ringkasan, pesanan, jadwal, barang, paket, tarif & ketentuan |
-| `src/app/nota/[id]` | Nota DP/lunas siap cetak/PDF |
-| `src/app/actions.ts` | **Server Actions**, pintu backend untuk semua aksi (saat ini mock) |
-| `src/lib/data/` | **Pintu data** untuk semua halaman (saat ini `mock.ts`) |
-| `src/lib/pricing.ts`, `booking.ts` | Logika murni: biaya, DP, denda, stok per tanggal, slot pasang |
+Buat `.env` lokal. Isi `DATABASE_URL`, `BETTER_AUTH_SECRET` (acak dan minimal 32 karakter), `BETTER_AUTH_URL=http://localhost:3000`, `RESEND_API_KEY`, dan `EMAIL_FROM`. Email OTP/reset memerlukan konfigurasi Resend yang valid. Jangan commit `.env` atau secret.
 
-## Menyambung backend
+## Struktur penting
 
-1. Ganti isi fungsi di `src/lib/data/index.ts` dengan query Prisma (bentuk data sama dengan `src/lib/types.ts`).
-2. Isi Server Actions di `src/app/actions.ts`: validasi, cek sesi/peran, transaksi DB.
-3. Auth (Better Auth + 2FA OTP) menggantikan mock di `components/auth-forms.tsx`.
+- `src/app/actions.ts`: aksi backend dan validasi server.
+- `src/lib/data/`: query dan transformasi data Prisma.
+- `src/lib/auth.ts`: konfigurasi Better Auth.
+- `prisma/schema.prisma`, `prisma/migrations/`: skema dan migrasi database.
+- `prisma/seed.ts`: data awal katalog/paket/zona.
 
-Komponen UI tidak perlu diubah.
+Upload lokal tersimpan sesuai kebijakan aplikasi; file identitas dan bukti pembayaran bersifat privat. Sebelum push, periksa `git status` dan pastikan file rahasia atau data pengguna tidak ikut.

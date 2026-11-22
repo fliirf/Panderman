@@ -41,17 +41,6 @@ yarn-error.log*
 next-env.d.ts
 
 /storage
+/private-storage/
 /src/generated
-
-@"
-
-# Environment and secrets
-.env
-.env.*
-**/.env
-**/.env.*
-!.env.example
-**/node_modules/
-**/.next/
-**/src/generated/prisma/
-"@ | Add-Content .gitignore
+/public/uploads/

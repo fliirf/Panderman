@@ -1,6 +1,6 @@
 import type { Item, Order, Package, Settings } from "../types";
 
-// ponytail: data contoh sementara. Diganti Prisma + PostgreSQL di tahap backend.
+// Nilai awal untuk seed database dan fallback pengaturan selama data belum tersedia.
 
 export const items: Item[] = [
   { id: "i1", slug: "tenda-sarnafil-5x5", name: "Tenda Sarnafil 5 x 5 m", category: "tenda", description: "Tenda kerucut putih, rangka baja, cocok untuk teras dan halaman rumah.", spec: "5×5 m · ±40 tamu", price: 650000, unit: "unit", stock: 6, replacementPrice: 18000000 },

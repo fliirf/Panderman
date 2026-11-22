@@ -91,6 +91,7 @@ model User {
   emailVerified   Boolean   @default(false)
   image           String?
   phone           String?
+  identityDocumentKey String?
   role            UserRole  @default(user)
   twoFactorEnabled Boolean @default(false)
   createdAt       DateTime  @default(now())
@@ -232,8 +233,12 @@ model Order {
   deliveryZoneId String?
 
   extraDays Int          @default(0)
+  deliveryFeeAtOrder Int?
+  extraDayRateAtOrder Int?
+  dpPercentAtOrder Int?
   scheme    PaymentScheme
   method    PaymentMethod
+  paymentDueAt DateTime?
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt

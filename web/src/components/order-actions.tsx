@@ -15,7 +15,11 @@ export function ProposalActions({ orderId }: { orderId: string }) {
   const [pending, start] = useTransition();
   const act = (accept: boolean) =>
     start(async () => {
-      await respondProposal(orderId, accept);
+      const result = await respondProposal(orderId, accept);
+      if (!result.ok) {
+        toast.error(result.error);
+        return;
+      }
       toast.success(accept ? "Usulan disetujui. Total biaya diperbarui." : "Usulan ditolak. Admin akan menghubungi Anda.");
       router.refresh();
     });
@@ -74,7 +78,12 @@ export function PaymentUpload({ orderId, amount, settings }: { orderId: string; 
           start(async () => {
             const fd = new FormData();
             fd.set("bukti", file!);
-            await uploadPaymentProof(orderId, fd);
+            const result = await uploadPaymentProof(orderId, fd);
+            if (!result.ok) {
+              toast.error(result.error);
+              return;
+            }
+            toast.success("Bukti pembayaran terkirim.");
             setSent(true);
           })
         }
@@ -99,7 +108,15 @@ export function CancelOrder({ orderId }: { orderId: string }) {
           <Button
             variant="destructive"
             disabled={pending}
-            onClick={() => start(async () => { await cancelOrder(orderId); toast.success("Pesanan dibatalkan"); router.push("/pesanan"); })}
+            onClick={() => start(async () => {
+              const result = await cancelOrder(orderId);
+              if (!result.ok) {
+                toast.error(result.error);
+                return;
+              }
+              toast.success("Pesanan dibatalkan");
+              router.push("/pesanan");
+            })}
           >
             {pending && <Loader2 className="animate-spin" />}Ya, batalkan
           </Button>

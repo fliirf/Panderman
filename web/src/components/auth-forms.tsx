@@ -1,19 +1,16 @@
 "use client";
 
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useState, useTransition } from "react";
-import { SpinnerGapIcon as Loader2, EnvelopeSimpleIcon as Mail, WhatsappLogoIcon as MessageCircle, DeviceMobileIcon as Smartphone } from "@phosphor-icons/react/ssr";
+import { SpinnerGapIcon as Loader2, EnvelopeSimpleIcon as Mail } from "@phosphor-icons/react/ssr";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { InputOTP, InputOTPGroup, InputOTPSlot } from "@/components/ui/input-otp";
 import { Label } from "@/components/ui/label";
-import { cn } from "@/lib/utils";
+import { getPostLoginPath } from "@/app/actions";
 import { authClient } from "@/lib/auth-client";
-
-// ponytail: semua form auth masih mock (tanpa request). Backend: Better Auth + plugin 2FA/OTP.
-const fake = () => new Promise((r) => setTimeout(r, 500));
 
 function Field({ id, label, ...props }: { id: string; label: string } & React.ComponentProps<typeof Input>) {
   return (
@@ -37,12 +34,14 @@ export function LoginForm() {
         const formData = new FormData(e.currentTarget);
         const email = formData.get("identitas") as string;
         const password = formData.get("password") as string;
+        const requestedNext = new URLSearchParams(window.location.search).get("next");
+        const safeNext = requestedNext?.startsWith("/") && !requestedNext.startsWith("//") ? requestedNext : undefined;
 
         start(async () => {
           const { data, error } = await authClient.signIn.email({
             email,
             password,
-            callbackURL: "/pesanan",
+            callbackURL: safeNext ?? "/pesanan",
           });
 
           if (error) {
@@ -54,7 +53,7 @@ export function LoginForm() {
             return;
           }
 
-          router.push("/pesanan");
+          router.replace(safeNext ?? await getPostLoginPath());
           router.refresh();
         });
       }}
@@ -277,7 +276,7 @@ export function OtpForm({ to }: { to: string }) {
       }
 
       toast.success("Berhasil masuk!");
-      router.replace("/pesanan");
+      router.replace(await getPostLoginPath());
       router.refresh();
     });
   }
@@ -399,14 +398,77 @@ export function ForgotForm() {
       </div>
     );
   return (
-    <form className="space-y-5" onSubmit={(e) => { e.preventDefault(); start(async () => { await fake(); setSent(true); }); }}>
+    <form className="space-y-5" onSubmit={(e) => {
+      e.preventDefault();
+      const email = new FormData(e.currentTarget).get("identitas") as string;
+      start(async () => {
+        const { error } = await authClient.requestPasswordReset({
+          email,
+          redirectTo: `${window.location.origin}/reset-password`,
+        });
+        if (error) {
+          toast.error(error.message || "Gagal mengirim tautan reset password.");
+          return;
+        }
+        setSent(true);
+      });
+    }}>
       <div className="space-y-1">
         <h1 className="font-display text-4xl leading-[1.05]">Lupa password</h1>
-        <p className="text-sm text-muted-foreground">Kami kirim tautan atur ulang ke HP atau email Anda.</p>
+        <p className="text-sm text-muted-foreground">Kami kirim tautan atur ulang password ke email yang terdaftar.</p>
       </div>
-      <Field id="identitas" label="Nomor HP atau email" required />
+      <Field id="identitas" label="Email" type="email" autoComplete="email" required />
       <Button type="submit" disabled={pending} className="w-full">{pending && <Loader2 className="animate-spin" />}Kirim tautan</Button>
       <Link href="/masuk" className="block text-center text-sm text-muted-foreground hover:text-foreground">← Kembali</Link>
+    </form>
+  );
+}
+
+export function ResetPasswordForm() {
+  const router = useRouter();
+  const searchParams = useSearchParams();
+  const token = searchParams.get("token");
+  const invalidLink = searchParams.has("error") || !token;
+  const [pending, start] = useTransition();
+
+  if (invalidLink) {
+    return (
+      <div className="space-y-3">
+        <h1 className="font-display text-4xl leading-[1.05]">Tautan tidak valid</h1>
+        <p className="text-sm text-muted-foreground">Tautan reset password sudah kedaluwarsa atau tidak valid. Minta tautan baru.</p>
+        <Link href="/lupa-password" className="text-sm font-medium text-primary">Minta tautan baru</Link>
+      </div>
+    );
+  }
+
+  return (
+    <form className="space-y-5" onSubmit={(e) => {
+      e.preventDefault();
+      const form = new FormData(e.currentTarget);
+      const password = form.get("password") as string;
+      const confirm = form.get("konfirmasi") as string;
+      if (password !== confirm) {
+        toast.error("Konfirmasi password tidak sama.");
+        return;
+      }
+
+      start(async () => {
+        const { error } = await authClient.resetPassword({ newPassword: password, token: token! });
+        if (error) {
+          toast.error(error.message || "Gagal mengatur ulang password.");
+          return;
+        }
+        toast.success("Password berhasil diperbarui.");
+        router.replace("/masuk");
+      });
+    }}>
+      <div className="space-y-1">
+        <h1 className="font-display text-4xl leading-[1.05]">Buat password baru</h1>
+        <p className="text-sm text-muted-foreground">Gunakan minimal 8 karakter.</p>
+      </div>
+      <Field id="password" label="Password baru" name="password" type="password" minLength={8} autoComplete="new-password" required />
+      <Field id="konfirmasi" label="Ulangi password baru" name="konfirmasi" type="password" minLength={8} autoComplete="new-password" required />
+      <Button type="submit" disabled={pending} className="w-full">{pending && <Loader2 className="animate-spin" />}Simpan password baru</Button>
     </form>
   );
 }

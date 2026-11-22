@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useState, useTransition } from "react";
 import { ArrowLeftIcon as ArrowLeft, ArrowRightIcon as ArrowRight, CheckIcon as Check, SealCheckIcon as CircleCheck, FileTextIcon as FileText, InfoIcon as Info, SpinnerGapIcon as Loader2, StorefrontIcon as Store, TruckIcon as Truck, UploadSimpleIcon as Upload, XIcon as X } from "@phosphor-icons/react/ssr";
 import { toast } from "sonner";
-import { checkAvailability, submitOrder } from "@/app/actions";
+import { checkAvailability, saveIdentityDocument, submitOrder } from "@/app/actions";
 import { useCart } from "@/components/cart-provider";
 import { DateField } from "@/components/date-field";
 import { ItemImage } from "@/components/shared";
@@ -14,7 +14,7 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { rentalWindow } from "@/lib/booking";
 import { resolveCart } from "@/lib/cart-utils";
-import { addDays, toLocalDate } from "@/lib/dates";
+import { addDays, todayISO, toLocalDate } from "@/lib/dates";
 import { rupiah, tanggal, tanggalPendek } from "@/lib/format";
 import { calculatePrice } from "@/lib/pricing";
 import type { ISODate, Item, Package, PaymentMethod, PaymentScheme, PrasmananMode, Settings } from "@/lib/types";
@@ -42,26 +42,28 @@ function Option({ name, value, checked, onChange, title, desc, icon: Icon }: { n
   );
 }
 
-export function CheckoutFlow({ items, packages, settings, lockedDates }: { items: Item[]; packages: Package[]; settings: Settings; lockedDates: ISODate[] }) {
+export function CheckoutFlow({ items, packages, settings, lockedDates, hasIdentityDocument }: { items: Item[]; packages: Package[]; settings: Settings; lockedDates: ISODate[]; hasIdentityDocument: boolean }) {
   const cart = useCart();
   const lines = resolveCart(cart.lines, items, packages);
   const hasTent = lines.some((l) => l.hasTent);
   const hasPrasmanan = lines.some((l) => l.isPrasmanan);
-  const hasOther = lines.some((l) => !l.isPrasmanan);
+  const hasOther = lines.some((l) => l.hasOther);
 
   const [installDate, setInstallDate] = useState<ISODate>();
   const [prasMode, setPrasMode] = useState<PrasmananMode>("antar");
   const [pickupDate, setPickupDate] = useState<ISODate>();
   const [returnDate, setReturnDate] = useState<ISODate>();
+  const [customerPhone, setCustomerPhone] = useState("");
   const [address, setAddress] = useState({ text: "", note: "", zoneId: "" });
   const [ktp, setKtp] = useState<File>();
+  const [identitySaved, setIdentitySaved] = useState(hasIdentityDocument);
   const [scheme, setScheme] = useState<PaymentScheme>("dp");
   const [method, setMethod] = useState<PaymentMethod>("transfer");
   const [agree, setAgree] = useState(false);
   const [error, setError] = useState<string>();
   const [stepIdx, setStepIdx] = useState(0);
   const [pending, start] = useTransition();
-  const [done, setDone] = useState<{ code: string; orderId: string }>();
+  const [done, setDone] = useState<{ code: string; orderId: string; price: ReturnType<typeof calculatePrice> }>();
 
   const needsDelivery = hasOther || (hasPrasmanan && prasMode === "antar");
   const steps = ["jadwal", needsDelivery && "alamat", "jaminan", "bayar"].filter(Boolean) as StepId[];
@@ -80,6 +82,10 @@ export function CheckoutFlow({ items, packages, settings, lockedDates }: { items
           <p className="text-muted-foreground">
             Nomor pesanan <b className="text-foreground">{done.code}</b>. {hasTent ? "Admin akan meninjau tanggal pemasangan dan mengabari Anda lewat WhatsApp." : "Silakan lakukan pembayaran dari halaman pesanan."}
           </p>
+          <p className="text-sm text-muted-foreground">
+            Total pesanan: <b className="text-foreground tabular">{rupiah(done.price.total)}</b>
+            {scheme === "dp" && <> · DP {settings.dpPercent}%: <b className="text-foreground tabular">{rupiah(done.price.dp)}</b></>}
+          </p>
         </div>
         <div className="flex justify-center gap-3">
           <Link href={`/pesanan/${done.orderId}`} className={cn(buttonVariants({ size: "lg" }), "px-5")}>Lihat pesanan</Link>
@@ -97,7 +103,8 @@ export function CheckoutFlow({ items, packages, settings, lockedDates }: { items
       </div>
     );
 
-  const windowFrom = addDays(eventStart, -settings.installWindow.maxDaysBefore);
+  const scheduledWindowFrom = addDays(eventStart, -settings.installWindow.maxDaysBefore);
+  const windowFrom = scheduledWindowFrom < todayISO() ? todayISO() : scheduledWindowFrom;
   const windowTo = addDays(eventStart, -settings.installWindow.minDaysBefore);
 
   function validate(): string | undefined {
@@ -113,7 +120,8 @@ export function CheckoutFlow({ items, packages, settings, lockedDates }: { items
       if (address.text.trim().length < 10) return "Isi alamat lokasi acara dengan lengkap.";
       if (!address.zoneId) return "Pilih zona lokasi acara.";
     }
-    if (step === "jaminan" && !ktp) return "Unggah foto KTP sebagai jaminan.";
+    if (step === "jaminan" && customerPhone.trim().length < 8) return "Masukkan nomor WhatsApp yang bisa dihubungi.";
+    if (step === "jaminan" && !identitySaved && !ktp) return "Unggah foto KTP sebagai jaminan.";
     if (step === "bayar" && !agree) return "Centang persetujuan ketentuan sewa.";
   }
 
@@ -143,16 +151,34 @@ export function CheckoutFlow({ items, packages, settings, lockedDates }: { items
           eventStart: eventStart!,
           eventEnd: eventEnd!,
           installDate,
+          customerPhone,
           prasmanan: hasPrasmanan ? { mode: prasMode, pickupDate, returnDate } : undefined,
           address: needsDelivery ? address : undefined,
           scheme,
           method,
         });
-        if (res.ok) {
-          cart.clear();
-          setDone({ code: res.code, orderId: res.orderId });
-          window.scrollTo({ top: 0 });
+        if (!res.ok) {
+          setError(res.error);
+          return;
         }
+        cart.clear();
+        setDone({ code: res.code, orderId: res.orderId, price: res.price });
+        window.scrollTo({ top: 0 });
+      });
+      return;
+    }
+    if (step === "jaminan" && !identitySaved) {
+      start(async () => {
+        const form = new FormData();
+        form.set("ktp", ktp!);
+        const saved = await saveIdentityDocument(form);
+        if (!saved.ok) {
+          setError(saved.error);
+          return;
+        }
+        setIdentitySaved(true);
+        setStepIdx((i) => i + 1);
+        setError(undefined);
       });
       return;
     }
@@ -258,11 +284,18 @@ export function CheckoutFlow({ items, packages, settings, lockedDates }: { items
 
           {step === "jaminan" && (
             <>
+              <div className="space-y-2">
+                <Label htmlFor="customer-phone">Nomor WhatsApp</Label>
+                <Input id="customer-phone" type="tel" autoComplete="tel" value={customerPhone} onChange={(e) => setCustomerPhone(e.target.value)} placeholder="08xxxxxxxxxx" />
+                <p className="text-xs text-muted-foreground">Nomor ini dipakai admin untuk menghubungi Anda tentang pesanan.</p>
+              </div>
               <div className="flex gap-3 rounded-2xl bg-secondary p-4 text-sm text-muted-foreground">
                 <Info className="size-5 shrink-0" />
                 <p>Tanpa deposit uang. Foto KTP hanya dilihat oleh admin dan disimpan di akun Anda untuk pesanan berikutnya.</p>
               </div>
-              {ktp ? (
+              {identitySaved ? (
+                <div className="flex items-center gap-3 rounded-xl border bg-secondary p-4 text-sm"><CircleCheck className="size-5 text-emerald-700" /><span>Foto KTP sudah tersimpan secara privat di akun Anda.</span></div>
+              ) : ktp ? (
                 <div className="flex items-center gap-4 rounded-xl border p-4">
                   <span className="grid size-12 place-items-center rounded-lg bg-janur text-janur-foreground"><FileText className="size-5" /></span>
                   <div className="min-w-0 flex-1">

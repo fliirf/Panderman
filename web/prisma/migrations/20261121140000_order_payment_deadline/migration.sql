@@ -1,0 +1,2 @@
+ALTER TABLE "Order"
+ADD COLUMN "paymentDueAt" TIMESTAMP(3);

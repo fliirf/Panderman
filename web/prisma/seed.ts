@@ -2,7 +2,7 @@
 import "dotenv/config";
 import { PrismaPg } from "@prisma/adapter-pg";
 import { PrismaClient } from "../src/generated/prisma/client";
-import { items, packages } from "../src/lib/data/mock";
+import { items, packages, settings } from "../src/lib/data/mock";
 
 const adapter = new PrismaPg({
   connectionString: process.env.DATABASE_URL!,
@@ -85,7 +85,47 @@ async function main() {
 
   console.log(`${packages.length} paket berhasil diproses.`);
 
-  // 3. Memeriksa jumlah data
+  // 3. Memasukkan zona pengiriman yang dipakai saat checkout
+  for (const zone of settings.zones) {
+    await prisma.deliveryZone.upsert({
+      where: { id: zone.id },
+      update: { name: zone.name, maxKm: zone.maxKm, fee: zone.fee },
+      create: zone,
+    });
+  }
+
+  console.log(`${settings.zones.length} zona pengiriman berhasil diproses.`);
+
+  // 4. Memasukkan pengaturan toko dan rekening contoh jika belum ada
+  await prisma.settings.upsert({
+    where: { id: "main" },
+    update: {},
+    create: {
+      id: "main",
+      dpPercent: settings.dpPercent,
+      dpDeadlineHours: settings.dpDeadlineHours,
+      extraDayRate: settings.extraDayRate,
+      minDaysBefore: settings.installWindow.minDaysBefore,
+      maxDaysBefore: settings.installWindow.maxDaysBefore,
+      pickupAddress: settings.pickupAddress,
+    },
+  });
+
+  for (const account of settings.bankAccounts) {
+    const existing = await prisma.bankAccount.findFirst({
+      where: { bank: account.bank, number: account.number },
+      select: { id: true },
+    });
+    if (existing) {
+      await prisma.bankAccount.update({ where: { id: existing.id }, data: { holder: account.holder, isActive: true } });
+    } else {
+      await prisma.bankAccount.create({ data: account });
+    }
+  }
+
+  console.log(`${settings.bankAccounts.length} rekening contoh berhasil diproses.`);
+
+  // 5. Memeriksa jumlah data
   const totalItems = await prisma.item.count();
   const totalPackages = await prisma.package.count();
   const totalPackageItems = await prisma.packageItem.count();

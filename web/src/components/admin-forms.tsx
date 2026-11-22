@@ -4,7 +4,7 @@ import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { SpinnerGapIcon as Loader2, PencilSimpleIcon as Pencil, PlusIcon as Plus, TrashSimpleIcon as Trash } from "@phosphor-icons/react/ssr";
 import { toast } from "sonner";
-import { saveItem, saveSettings } from "@/app/actions";
+import { deleteCatalogEntry, saveItem, saveSettings } from "@/app/actions";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
@@ -26,7 +26,11 @@ function useSave(fn: (fd: FormData) => Promise<unknown>, msg: string, after?: ()
     e.preventDefault();
     const fd = new FormData(e.currentTarget);
     start(async () => {
-      await fn(fd);
+      const result = await fn(fd);
+      if (typeof result === "object" && result !== null && "ok" in result && result.ok === false) {
+        toast.error("error" in result && typeof result.error === "string" ? result.error : "Gagal menyimpan perubahan.");
+        return;
+      }
       toast.success(msg);
       after?.();
       router.refresh();
@@ -65,12 +69,40 @@ export function ItemDialog({ item }: { item?: Item }) {
           <F label="Harga barang asli (Rp)"><Input name="replacementPrice" type="number" min={0} defaultValue={item?.replacementPrice} required /></F>
           <F label="Spesifikasi"><Input name="spec" defaultValue={item?.spec} placeholder="5×5 m · ±40 tamu" /></F>
           <F label="Deskripsi" className="col-span-2"><Textarea name="description" rows={2} defaultValue={item?.description} /></F>
-          <F label="Foto" className="col-span-2"><Input name="image" type="file" accept=".jpg,.jpeg,.png" /></F>
+          <F label="Foto" className="col-span-2"><Input name="image" type="file" accept=".jpg,.jpeg,.png" /><span className="block text-xs text-muted-foreground">JPG atau PNG · maks. 3 MB</span></F>
           <DialogFooter className="col-span-2">
             <DialogClose render={<Button variant="outline" type="button" />}>Batal</DialogClose>
             <Button type="submit" disabled={pending}>{pending && <Loader2 className="animate-spin" />}Simpan</Button>
           </DialogFooter>
         </form>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+export function DeleteCatalogButton({ kind, id, name }: { kind: "item" | "package"; id: string; name: string }) {
+  const router = useRouter();
+  const [open, setOpen] = useState(false);
+  const [pending, start] = useTransition();
+  return (
+    <Dialog open={open} onOpenChange={setOpen}>
+      <DialogTrigger render={<Button variant="ghost" size="icon-sm" aria-label={`Hapus ${name}`} className="text-muted-foreground hover:text-destructive" />}><Trash /></DialogTrigger>
+      <DialogContent>
+        <DialogTitle>Hapus {kind === "item" ? "barang" : "paket"}?</DialogTitle>
+        <DialogDescription>{name} akan dihapus dari katalog. Data yang sudah dipakai dalam pesanan atau paket tidak dapat dihapus.</DialogDescription>
+        <DialogFooter>
+          <DialogClose render={<Button variant="outline" />}>Batal</DialogClose>
+          <Button variant="destructive" disabled={pending} onClick={() => start(async () => {
+            const result = await deleteCatalogEntry(kind, id);
+            if (!result.ok) {
+              toast.error(result.error);
+              return;
+            }
+            toast.success("Data katalog dihapus.");
+            setOpen(false);
+            router.refresh();
+          })}>{pending && <Loader2 className="animate-spin" />}Hapus</Button>
+        </DialogFooter>
       </DialogContent>
     </Dialog>
   );
@@ -91,6 +123,7 @@ export function PackageDialog({ items, pkg }: { items: Item[]; pkg?: Package }) 
       <DialogContent className="sm:max-w-xl">
         <DialogTitle>{pkg ? "Ubah paket" : "Susun paket baru"}</DialogTitle>
         <form onSubmit={onSubmit} className="space-y-4">
+          <input type="hidden" name="id" value={pkg?.id ?? ""} />
           <div className="grid grid-cols-2 gap-3">
             <F label="Nama paket" className="col-span-2"><Input name="name" defaultValue={pkg?.name} required /></F>
             <F label="Kapasitas tamu"><Input name="guestCapacity" type="number" min={1} defaultValue={pkg?.guestCapacity} required /></F>

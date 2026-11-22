@@ -15,7 +15,6 @@ import { cn } from "@/lib/utils";
 async function Content({ params }: PageProps<"/pesanan/[id]">) {
   const { id } = await params;
   const [order, items, packages, settings] = await Promise.all([getOrder(id), getAllItems(), getPackages(), getSettings()]);
-  // ponytail: backend wajib cek order.userId === sesi user (NFR-06)
   if (!order) notFound();
   const s = orderSummary(order, items, packages, settings);
   const p = order.proposal?.status === "menunggu" ? order.proposal : undefined;
