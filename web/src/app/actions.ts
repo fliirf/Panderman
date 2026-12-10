@@ -13,7 +13,13 @@ import { z } from "zod";
 import { calculateOrderPrice, calculatePenalty, calculatePrice } from "@/lib/pricing";
 import { saveIdentityDocument as saveIdentityDocumentFile, saveItemImage, savePaymentProof } from "@/lib/storage";
 import { randomUUID } from "node:crypto";
-import { sendOrderNotification } from "@/lib/email";
+import { sendNotaEmail, sendOrderNotification } from "@/lib/email";
+import { buildNotaPdf } from "@/lib/nota";
+
+async function emailNota(orderId: string) {
+  const nota = await buildNotaPdf(orderId);
+  if (nota) await sendNotaEmail(nota.order.customer.email, nota.order.code, nota.lunas, nota.pdf);
+}
 
 // Server Actions: pintu backend untuk form/klik di client.
 
@@ -115,6 +121,31 @@ function isInstallDateAllowed(eventStart: Date | ISODate, installDate: Date | IS
 }
 
 // User
+const cartSchema = z.object({
+  lines: z.array(z.object({ kind: z.enum(["item", "package"]), id: z.string().min(1).max(100), qty: z.number().int().min(1).max(10000) })).max(50),
+  eventStart: isoDateSchema.optional(),
+  eventEnd: isoDateSchema.optional(),
+});
+export type SavedCart = z.infer<typeof cartSchema>;
+
+/** FR-12: keranjang milik akun yang sedang login (null bila belum login / belum ada). */
+export async function loadCart(): Promise<SavedCart | null> {
+  const session = await auth.api.getSession({ headers: await headers() });
+  if (!session) return null;
+  const user = await prisma.user.findUnique({ where: { id: session.user.id }, select: { cart: true } });
+  const parsed = cartSchema.safeParse(user?.cart);
+  return parsed.success ? parsed.data : null;
+}
+
+export async function saveCart(cart: SavedCart) {
+  const session = await auth.api.getSession({ headers: await headers() });
+  if (!session) return { ok: false as const };
+  const parsed = cartSchema.safeParse(cart);
+  if (!parsed.success) return { ok: false as const };
+  await prisma.user.update({ where: { id: session.user.id }, data: { cart: parsed.data } });
+  return { ok: true as const };
+}
+
 export async function uploadPaymentProof(orderId: string, form: FormData) {
   const session = await auth.api.getSession({ headers: await headers() });
   if (!session) return { ok: false as const, error: "Silakan masuk untuk mengunggah bukti pembayaran." };
@@ -339,13 +370,31 @@ export async function verifyPayment(paymentId: string, accept: boolean) {
           ? (alreadyPaid >= target ? "dp_terverifikasi" : "menunggu_pembayaran")
           : (verifiedTotal >= totals.total ? "lunas" : verifiedTotal >= target ? "dp_terverifikasi" : "menunggu_pembayaran");
       await tx.order.update({ where: { id: payment.orderId }, data: { status } });
-      return { code: payment.order.code, email: payment.order.customerEmail };
+      return { id: payment.orderId, code: payment.order.code, email: payment.order.customerEmail };
     });
     await sendOrderNotification(order.email, order.code, accept ? "Pembayaran terverifikasi" : "Bukti pembayaran perlu diperbaiki", accept ? "Pembayaran Anda telah diverifikasi." : "Bukti pembayaran ditolak. Silakan unggah ulang bukti yang jelas dan sesuai nominal tagihan.");
+    if (accept) await emailNota(order.id);
     return { ok: true as const };
   } catch (error) {
     return { ok: false as const, error: error instanceof OrderSubmissionError ? error.message : "Pembayaran gagal diproses." };
   }
+}
+
+// FR-38: status jalan otomatis; admin hanya bisa membatalkan atau menutup pesanan secara manual.
+const manualStatusRules = {
+  dibatalkan: ["menunggu_jadwal", "menunggu_pembayaran", "menunggu_verifikasi", "dp_terverifikasi", "lunas"],
+  selesai: ["lunas"],
+} as const;
+
+export async function setOrderStatus(orderId: string, status: keyof typeof manualStatusRules) {
+  if (!await getAdminSession()) return { ok: false as const, error: "Hanya admin yang dapat mengubah status pesanan." };
+  if (!orderIdSchema.safeParse(orderId).success || !(status in manualStatusRules)) return { ok: false as const, error: "Perubahan status tidak valid." };
+  const from = manualStatusRules[status];
+  const order = await prisma.order.findUnique({ where: { id: orderId }, select: { code: true, customerEmail: true } });
+  const updated = await prisma.order.updateMany({ where: { id: orderId, status: { in: [...from] } }, data: { status } });
+  if (!order || !updated.count) return { ok: false as const, error: "Status pesanan ini tidak bisa diubah ke sana." };
+  await sendOrderNotification(order.customerEmail, order.code, status === "dibatalkan" ? "Pesanan dibatalkan admin" : "Pesanan selesai", status === "dibatalkan" ? "Pesanan Anda dibatalkan oleh admin. Hubungi kami untuk informasi lebih lanjut." : "Terima kasih, pesanan Anda telah selesai.");
+  return { ok: true as const };
 }
 
 export async function recordCashPayment(orderId: string, amount: number) {
@@ -374,6 +423,7 @@ export async function recordCashPayment(orderId: string, amount: number) {
       return { code: order.code, email: order.customerEmail, status, changed: status !== order.status };
     });
     if (result.changed) await sendOrderNotification(result.email, result.code, "Status pembayaran diperbarui", `Pembayaran tercatat. Status pesanan sekarang ${result.status}.`);
+    await emailNota(orderId);
     return { ok: true as const };
   } catch (error) {
     return { ok: false as const, error: error instanceof OrderSubmissionError ? error.message : "Pembayaran tunai gagal dicatat." };
@@ -788,6 +838,12 @@ export async function submitOrder(input: SubmitOrderInput) {
       if (validated.prasmanan?.mode === "antar") requiresDelivery = true;
       const deliveryAddress = requiresDelivery ? validated.address : undefined;
       if (requiresDelivery && !deliveryAddress) throw new OrderSubmissionError("Alamat dan zona pengiriman wajib diisi untuk barang yang perlu diantar.");
+
+      // NFR-12: satu pemasangan tenda per tanggal, dicek ulang di server (bukan hanya disembunyikan di kalender).
+      if (validated.installDate) {
+        await acquireScheduleLock(tx);
+        if (await hasInstallConflict(tx, toDate(validated.installDate), "")) throw new OrderSubmissionError("Tanggal pemasangan sudah dipakai pesanan lain. Pilih tanggal lain.");
+      }
 
       // Kunci semua barang yang dibutuhkan dalam urutan konsisten agar checkout bersamaan
       // untuk stok yang sama tidak sama-sama lolos dari pemeriksaan ketersediaan.

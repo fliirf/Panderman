@@ -4,7 +4,7 @@ import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { CheckIcon as Check, FileImageIcon as FileImage, SpinnerGapIcon as Loader2, XIcon as X } from "@phosphor-icons/react/ssr";
 import { toast } from "sonner";
-import { approveSchedule, proposeSchedule, recordCashPayment, recordReturn, verifyPayment } from "@/app/actions";
+import { approveSchedule, proposeSchedule, recordCashPayment, recordReturn, setOrderStatus, verifyPayment } from "@/app/actions";
 import { QtyStepper } from "@/components/add-to-cart";
 import { DateField } from "@/components/date-field";
 import { Button } from "@/components/ui/button";
@@ -146,6 +146,31 @@ export function ReturnForm({ orderId, lines }: { orderId: string; lines: { itemI
   );
 }
 
-export function StatusSelect({ status }: { status: OrderStatus }) {
-  return <div className="rounded-xl bg-secondary p-4"><p className="font-medium">{STATUS[status].label}</p><p className="mt-1 text-xs text-muted-foreground">Status berubah otomatis saat jadwal, pembayaran, atau pengembalian diproses.</p></div>;
+export function StatusSelect({ orderId, status }: { orderId: string; status: OrderStatus }) {
+  const { pending, run } = useAction();
+  const canCancel = !["dibatalkan", "selesai"].includes(status);
+  const canFinish = status === "lunas";
+  return (
+    <div className="space-y-3">
+      <div className="rounded-xl bg-secondary p-4"><p className="font-medium">{STATUS[status].label}</p><p className="mt-1 text-xs text-muted-foreground">Status berubah otomatis saat jadwal, pembayaran, atau pengembalian diproses.</p></div>
+      {(canCancel || canFinish) && (
+        <div className="flex flex-wrap gap-2">
+          {canFinish && <Button size="sm" variant="outline" disabled={pending} onClick={() => run(() => setOrderStatus(orderId, "selesai"), "Pesanan ditandai selesai.")}><Check /> Tandai selesai</Button>}
+          {canCancel && (
+            <Dialog>
+              <DialogTrigger render={<Button size="sm" variant="ghost" className="text-red-700 dark:text-red-400" />}><X /> Batalkan pesanan</DialogTrigger>
+              <DialogContent>
+                <DialogTitle>Batalkan pesanan ini?</DialogTitle>
+                <DialogDescription>Stok dan tanggal pemasangan dilepas, dan penyewa diberi tahu lewat email. Pembatalan tidak bisa diurungkan.</DialogDescription>
+                <DialogFooter>
+                  <DialogClose render={<Button variant="outline" />}>Kembali</DialogClose>
+                  <Button variant="destructive" disabled={pending} onClick={() => run(() => setOrderStatus(orderId, "dibatalkan"), "Pesanan dibatalkan.")}>{pending && <Loader2 className="animate-spin" />}Ya, batalkan</Button>
+                </DialogFooter>
+              </DialogContent>
+            </Dialog>
+          )}
+        </div>
+      )}
+    </div>
+  );
 }

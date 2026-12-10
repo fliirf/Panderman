@@ -92,7 +92,8 @@ model User {
   image           String?
   phone           String?
   identityDocumentKey String?
-  role            UserRole  @default(user)
+  cart            Json?     // FR-12: keranjang tersimpan di akun
+  role           UserRole  @default(user)
   twoFactorEnabled Boolean @default(false)
   createdAt       DateTime  @default(now())
   updatedAt       DateTime  @updatedAt
@@ -239,6 +240,7 @@ model Order {
   scheme    PaymentScheme
   method    PaymentMethod
   paymentDueAt DateTime?
+  reminderSentAt DateTime? // FR-28: pengingat pelunasan sudah dikirim
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt

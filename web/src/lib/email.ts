@@ -23,6 +23,7 @@ function escapeHtml(value: string) {
 
 export async function sendOrderNotification(email: string | null | undefined, code: string, subject: string, message: string) {
   if (!email) return;
+  if (printInDev(`${subject} (${code}) untuk ${email}`, message)) return;
   try {
     const { error } = await getResend().emails.send({
       from: getSender(),
@@ -33,6 +34,24 @@ export async function sendOrderNotification(email: string | null | undefined, co
     if (error) throw error;
   } catch (error) {
     console.error("Gagal mengirim pemberitahuan pesanan:", error instanceof Error ? error.message : "kesalahan email");
+  }
+}
+
+/** FR-30: kirim nota PDF ke email penyewa. Gagal kirim tidak membatalkan pembayaran. */
+export async function sendNotaEmail(email: string | null | undefined, code: string, lunas: boolean, pdf: Uint8Array) {
+  if (!email) return;
+  if (printInDev(`Nota ${lunas ? "lunas" : "DP"} ${code} untuk ${email}`, `${pdf.byteLength} byte PDF`)) return;
+  try {
+    const { error } = await getResend().emails.send({
+      from: getSender(),
+      to: email,
+      subject: `Nota ${lunas ? "lunas" : "DP"} pesanan ${code}`,
+      html: `<div><h2>Nota ${lunas ? "lunas" : "DP"} Panderman</h2><p>Pembayaran untuk pesanan <strong>${escapeHtml(code)}</strong> sudah kami terima. Nota terlampir dalam format PDF.</p></div>`,
+      attachments: [{ filename: `nota-${code}.pdf`, content: Buffer.from(pdf) }],
+    });
+    if (error) throw error;
+  } catch (error) {
+    console.error("Gagal mengirim nota:", error instanceof Error ? error.message : "kesalahan email");
   }
 }
 

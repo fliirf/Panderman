@@ -1,6 +1,7 @@
 
 import "dotenv/config";
 import { PrismaPg } from "@prisma/adapter-pg";
+import { hashPassword } from "better-auth/crypto";
 import { PrismaClient } from "../src/generated/prisma/client";
 import { items, packages, settings } from "../src/lib/data/mock";
 
@@ -125,7 +126,27 @@ async function main() {
 
   console.log(`${settings.bankAccounts.length} rekening contoh berhasil diproses.`);
 
-  // 5. Memeriksa jumlah data
+  // 5. Akun admin dari .env (ADMIN_EMAIL, ADMIN_PASSWORD, ADMIN_NAME opsional). Dilewati bila belum diisi.
+  const adminEmail = process.env.ADMIN_EMAIL?.trim().toLowerCase();
+  const adminPassword = process.env.ADMIN_PASSWORD;
+  if (adminEmail && adminPassword) {
+    if (adminPassword.length < 8) throw new Error("ADMIN_PASSWORD minimal 8 karakter.");
+    const existing = await prisma.user.findUnique({ where: { email: adminEmail }, select: { id: true } });
+    if (existing) {
+      await prisma.user.update({ where: { id: existing.id }, data: { role: "admin", twoFactorEnabled: true } });
+      console.log(`Akun ${adminEmail} sudah ada, dijadikan admin.`);
+    } else {
+      const user = await prisma.user.create({
+        data: { email: adminEmail, name: process.env.ADMIN_NAME || "Admin Panderman", emailVerified: true, role: "admin", twoFactorEnabled: true },
+      });
+      await prisma.account.create({ data: { userId: user.id, accountId: user.id, providerId: "credential", password: await hashPassword(adminPassword) } });
+      console.log(`Akun admin ${adminEmail} dibuat.`);
+    }
+  } else {
+    console.log("ADMIN_EMAIL/ADMIN_PASSWORD belum diisi di .env, akun admin dilewati.");
+  }
+
+  // 6. Memeriksa jumlah data
   const totalItems = await prisma.item.count();
   const totalPackages = await prisma.package.count();
   const totalPackageItems = await prisma.packageItem.count();

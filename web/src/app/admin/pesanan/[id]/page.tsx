@@ -72,7 +72,7 @@ async function Content({ params }: PageProps<"/admin/pesanan/[id]">) {
         </div>
 
         <div className="space-y-6 lg:sticky lg:top-8 lg:self-start">
-          <Card title="Status"><StatusSelect status={order.status} /></Card>
+          <Card title="Status"><StatusSelect orderId={order.id} status={order.status} /></Card>
           <Card title="Penyewa">
             <div className="space-y-3 text-sm">
               <p className="font-medium">{order.customer.name}</p>

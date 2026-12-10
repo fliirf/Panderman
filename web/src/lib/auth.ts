@@ -33,6 +33,12 @@ export const auth = betterAuth({
     },
   },
 
+  // NFR-04: sesi berakhir setelah 12 jam tanpa aktivitas; tiap dipakai (maks. sekali per jam) masa berlakunya diperpanjang.
+  session: {
+    expiresIn: 60 * 60 * 12,
+    updateAge: 60 * 60,
+  },
+
   emailAndPassword: {
     enabled: true,
     async sendResetPassword({ user, url }) {
