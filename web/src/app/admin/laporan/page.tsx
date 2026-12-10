@@ -25,7 +25,7 @@ export default function LaporanPage({ searchParams }: PageProps<"/admin/laporan"
   );
 }
 
-async function LaporanData({ searchParams }: PageProps<"/admin/laporan">) {
+async function LaporanData({ searchParams }: Pick<PageProps<"/admin/laporan">, "searchParams">) {
   const params = await searchParams;
   // The default report month depends on the request date, not the prerender time.
   await connection();

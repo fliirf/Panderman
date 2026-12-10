@@ -12,6 +12,8 @@ import { rupiah, tanggal } from "@/lib/format";
 import { orderSummary } from "@/lib/order-utils";
 import { cn } from "@/lib/utils";
 
+export const metadata = { title: "Detail pesanan" };
+
 async function Content({ params }: PageProps<"/admin/pesanan/[id]">) {
   const { id } = await params;
   const [order, items, packages, settings, locked] = await Promise.all([getOrder(id), getAllItems(), getPackages(), getSettings(), getLockedInstallDates()]);

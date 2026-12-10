@@ -5,6 +5,13 @@ function getResend() {
   return new Resend(process.env.RESEND_API_KEY);
 }
 
+// Development tanpa RESEND_API_KEY: tampilkan isi email di terminal server supaya login admin & reset bisa dites lokal.
+function printInDev(label: string, value: string) {
+  if (process.env.RESEND_API_KEY || process.env.NODE_ENV === "production") return false;
+  console.log(`[email dev] ${label}: ${value}`);
+  return true;
+}
+
 function getSender() {
   if (!process.env.EMAIL_FROM) throw new Error("EMAIL_FROM belum diisi di .env");
   return process.env.EMAIL_FROM;
@@ -33,7 +40,7 @@ export async function sendOTPEmail(
   email: string,
   otp: string
 ) {
-  // Dibuat saat dipakai, bukan saat file dimuat: build & halaman lain tetap jalan tanpa RESEND_API_KEY.
+  if (printInDev(`OTP untuk ${email}`, otp)) return;
   const { data, error } = await getResend().emails.send({
     from: getSender(),
     to: email,
@@ -57,6 +64,7 @@ export async function sendOTPEmail(
 }
 
 export async function sendPasswordResetEmail(email: string, url: string) {
+  if (printInDev(`Link reset untuk ${email}`, url)) return;
   const { data, error } = await getResend().emails.send({
     from: getSender(),
     to: email,
