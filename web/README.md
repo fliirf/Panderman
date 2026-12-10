@@ -22,6 +22,7 @@ Buat `.env` lokal. Isi `DATABASE_URL`, `BETTER_AUTH_SECRET` (acak dan minimal 32
 
 - **Tanpa Resend (development):** kalau `RESEND_API_KEY` kosong, kode OTP, link reset, dan nota dicetak di terminal `npm run dev` (baris `[email dev]`).
 - **Akun admin:** isi `ADMIN_EMAIL` dan `ADMIN_PASSWORD` (minimal 8 karakter, opsional `ADMIN_NAME`) lalu jalankan seed. Admin wajib OTP saat login.
+- **Sesi login:** berakhir setelah 30 menit tanpa aktivitas (NFR-04).
 - **Cron:** isi `CRON_SECRET`. `/api/cron/expire-unpaid-orders` (tiap jam) membatalkan pesanan yang lewat batas bayar, `/api/cron/payment-reminders` (harian) mengirim pengingat pelunasan H-3. Keduanya terjadwal di `vercel.json`.
 
 ## Struktur penting
