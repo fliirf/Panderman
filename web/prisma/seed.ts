@@ -133,7 +133,7 @@ async function main() {
     if (adminPassword.length < 8) throw new Error("ADMIN_PASSWORD minimal 8 karakter.");
     const existing = await prisma.user.findUnique({ where: { email: adminEmail }, select: { id: true } });
     if (existing) {
-      await prisma.user.update({ where: { id: existing.id }, data: { role: "admin", twoFactorEnabled: true } });
+      await prisma.user.update({ where: { id: existing.id }, data: { role: "admin", twoFactorEnabled: true, emailVerified: true } });
       console.log(`Akun ${adminEmail} sudah ada, dijadikan admin.`);
     } else {
       const user = await prisma.user.create({

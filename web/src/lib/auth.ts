@@ -1,7 +1,7 @@
 
 import { betterAuth } from "better-auth";
 import { prismaAdapter } from "better-auth/adapters/prisma";
-import { twoFactor } from "better-auth/plugins";
+import { emailOTP, twoFactor } from "better-auth/plugins";
 import { generateRandomString, symmetricEncrypt } from "better-auth/crypto";
 
 import { prisma } from "@/lib/prisma";
@@ -41,9 +41,16 @@ export const auth = betterAuth({
 
   emailAndPassword: {
     enabled: true,
+    // FR-03 (keputusan tim): email diverifikasi dengan OTP sekali saat daftar.
+    // Akun lama yang belum terverifikasi diminta OTP saat login berikutnya.
+    requireEmailVerification: true,
     async sendResetPassword({ user, url }) {
       await sendPasswordResetEmail(user.email, url);
     },
+  },
+
+  emailVerification: {
+    sendOnSignIn: true,
   },
 
   user: {
@@ -62,6 +69,14 @@ export const auth = betterAuth({
   },
 
   plugins: [
+    emailOTP({
+      overrideDefaultEmailVerification: true,
+      expiresIn: 5 * 60,
+      allowedAttempts: 5,
+      async sendVerificationOTP({ email, otp }) {
+        await sendOTPEmail(email, otp);
+      },
+    }),
     twoFactor({
       issuer: "Panderman",
       accountLockout: {
